@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG CHAT</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234f46e5'/><path d='M16 4.5c1 6.6 4.9 10.5 11.5 11.5-6.6 1-10.5 4.9-11.5 11.5-1-6.6-4.9-10.5-11.5-11.5 6.6-1 10.5-4.9 11.5-11.5z' fill='white'/></svg>">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ============ Left: conversations ============ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 4.5c1 6.6 4.9 10.5 11.5 11.5-6.6 1-10.5 4.9-11.5 11.5-1-6.6-4.9-10.5-11.5-11.5 6.6-1 10.5-4.9 11.5-11.5z"/></svg></div>
+      <div>
+        <div class="brand-name">RAG CHAT</div>
+        <div class="brand-sub">Answers from your documents</div>
+      </div>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="new-chat">
+      <svg class="i"><use href="#i-plus"/></svg> New chat
+    </button>
+
+    <div class="section-label">Conversations</div>
+    <nav class="conv-list" id="conv-list"></nav>
+
+    <div class="sidebar-foot" id="status">
+      <div class="status-row"><span class="dot"></span><span>Connecting…</span></div>
+    </div>
+  </aside>
+
+  <!-- ============ Centre: chat ============ -->
+  <main class="chat">
+    <header class="topbar">
+      <button class="icon-btn only-mobile" id="open-sidebar" aria-label="Conversations">
+        <svg class="i"><use href="#i-menu"/></svg>
+      </button>
+      <h1 class="conv-title" id="conv-title">New conversation</h1>
+
+      <div class="topbar-actions">
+        <div class="scope-wrap">
+          <button class="chip-btn" id="scope-btn" aria-haspopup="true">
+            <svg class="i"><use href="#i-filter"/></svg>
+            <span id="scope-label">All documents</span>
+            <svg class="i i-sm"><use href="#i-chevron"/></svg>
+          </button>
+          <div class="popover" id="scope-pop" hidden>
+            <div class="pop-title">Search scope</div>
+            <div class="pop-label">Categories</div>
+            <div class="chip-row" id="scope-categories"></div>
+            <div class="pop-label">Documents</div>
+            <div class="scope-docs" id="scope-docs"></div>
+            <label class="switch-row">
+              <span>
+                <strong>Transformer reranking</strong>
+                <small>Re-scores results with a cross-encoder</small>
+              </span>
+              <input type="checkbox" id="rerank-toggle" checked><span class="switch"></span>
+            </label>
+            <label class="switch-row tight">
+              <span>
+                <strong>Documents only</strong>
+                <small>Strict mode: no general knowledge or inferences</small>
+              </span>
+              <input type="checkbox" id="strict-toggle"><span class="switch"></span>
+            </label>
+            <button class="btn btn-ghost btn-sm" id="scope-reset">Reset filters</button>
+          </div>
+        </div>
+
+        <button class="icon-btn" id="theme-toggle" aria-label="Toggle theme">
+          <svg class="i icon-sun"><use href="#i-sun"/></svg>
+          <svg class="i icon-moon"><use href="#i-moon"/></svg>
+        </button>
+        <button class="chip-btn" id="open-panel">
+          <svg class="i"><use href="#i-library"/></svg>
+          <span>Library</span><span class="count" id="doc-count">0</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="messages" id="messages" aria-live="polite"></section>
+
+    <form class="composer" id="composer">
+      <div class="composer-box">
+        <textarea id="question" rows="1" placeholder="Ask a question about your documents…" maxlength="4000"></textarea>
+        <button class="send-btn" id="send" type="submit" aria-label="Send" disabled>
+          <svg class="i"><use href="#i-send"/></svg>
+        </button>
+      </div>
+      <div class="composer-hint">Enter to send · Shift + Enter for a new line · Answers cite your documents</div>
+    </form>
+  </main>
+
+  <!-- ============ Right: library + inspector ============ -->
+  <aside class="panel" id="panel">
+    <div class="panel-head">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="library" role="tab">Library</button>
+        <button class="tab" data-tab="inspector" role="tab">Search inspector</button>
+      </div>
+      <button class="icon-btn" id="close-panel" aria-label="Close panel">
+        <svg class="i"><use href="#i-x"/></svg>
+      </button>
+    </div>
+
+    <div class="tab-body" id="tab-library">
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden>
+        <div class="dz-icon"><svg class="i"><use href="#i-upload"/></svg></div>
+        <div class="dz-title">Drop PDFs here or <u>browse</u></div>
+        <div class="dz-sub">Text-based PDFs up to 50 MB · classified automatically</div>
+      </label>
+      <div class="upload-queue" id="upload-queue"></div>
+      <div class="lib-toolbar">
+        <div class="search-field">
+          <svg class="i"><use href="#i-search"/></svg>
+          <input id="doc-filter" placeholder="Filter documents">
+        </div>
+      </div>
+      <div class="doc-list" id="doc-list"></div>
+    </div>
+
+    <div class="tab-body" id="tab-inspector" hidden>
+      <p class="muted small">Runs the retrieval pipeline only (no LLM) and shows how each stage ranked
+        the passages. Uses the search scope selected above.</p>
+      <form class="inspector-form" id="inspector-form">
+        <div class="search-field grow">
+          <svg class="i"><use href="#i-search"/></svg>
+          <input id="inspector-q" placeholder="e.g. approval limit for expenses">
+        </div>
+        <button class="btn btn-primary btn-sm">Search</button>
+      </form>
+      <div class="legend">
+        <span><b>Dense</b> meaning-based rank</span>
+        <span><b>BM25</b> keyword rank</span>
+        <span><b>RRF</b> fused score</span>
+        <span><b>Rerank</b> cross-encoder score</span>
+      </div>
+      <div id="inspector-results"></div>
+    </div>
+  </aside>
+
+  <div class="scrim" id="scrim"></div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<!-- ============ Icons ============ -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 19V5M9 19V5M14 5l5 14M4 19h16"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 18l-2 3V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2z"/></symbol>
+    <symbol id="i-quote" viewBox="0 0 24 24"><path d="M7 7h4v4c0 3-2 5-4 6M15 7h4v4c0 3-2 5-4 6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/></symbol>
+  </defs>
+</svg>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
